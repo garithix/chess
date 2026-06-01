@@ -1,0 +1,151 @@
+<!doctype html>
+<html>
+<head>
+  <style>
+    #board { display:grid; grid-template-columns:repeat(8,60px); width:480px; }
+    .sq { width:60px; height:60px; font-size:36px; text-align:center; line-height:60px; cursor:pointer; }
+    .light { background:#eee; }
+    .dark { background:#777; }
+    .sel { outline:4px solid yellow; }
+  </style>
+</head>
+<body>
+  <h2>Buggy JS Chess</h2>
+  <p id="turn"></p>
+  <div id="board"></div>
+
+<script>
+const pieces = {
+  r:"♜", n:"♞", b:"♝", q:"♛", k:"♚", p:"♟",
+  R:"♖", N:"♘", B:"♗", Q:"♕", K:"♔", P:"♙"
+};
+
+let board = [
+  "rnbqkbnr".split(""),
+  "pppppppp".split(""),
+  "........".split(""),
+  "........".split(""),
+  "........".split(""),
+  "........".split(""),
+  "PPPPPPPP".split(""),
+  "RNBQKBNR".split("")
+];
+
+let selected = null;
+let turn = "white";
+
+function colorOf(p) {
+  if (p === ".") return null;
+  return p === p.toUpperCase() ? "white" : "black";
+}
+
+function render() {
+  const el = document.getElementById("board");
+  el.innerHTML = "";
+  document.getElementById("turn").textContent = "Turn: " + turn;
+
+  for (let r = 0; r < 8; r++) {
+    for (let c = 0; c < 8; c++) {
+      const sq = document.createElement("div");
+      sq.className = "sq " + ((r + c) % 2 ? "dark" : "light");
+      if (selected && selected.r === r && selected.c === c) sq.classList.add("sel");
+      sq.textContent = board[r][c] === "." ? "" : pieces[board[r][c]];
+      sq.onclick = () => clickSquare(r, c);
+      el.appendChild(sq);
+    }
+  }
+}
+
+function clickSquare(r, c) {
+  const p = board[r][c];
+
+  if (!selected) {
+    if (p !== "." && colorOf(p) === turn) selected = { r, c };
+  } else {
+    const from = selected;
+    const piece = board[from.r][from.c];
+
+    if (isLegalMove(piece, from.r, from.c, r, c)) {
+      board[r][c] = piece;
+      board[from.r][from.c] = ".";
+      turn = turn === "white" ? "black" : "white";
+    }
+
+    selected = null;
+  }
+
+  render();
+}
+
+function isClearPath(r1, c1, r2, c2) {
+  const dr = Math.sign(r2 - r1);
+  const dc = Math.sign(c2 - c1);
+
+  let r = r1 + dr;
+  let c = c1 + dc;
+
+  while (r !== r2 || c !== c2) {
+    if (board[r][c] !== ".") return false;
+    r += dr;
+    c += dc;
+  }
+
+  return true;
+}
+
+function isLegalMove(piece, r1, c1, r2, c2) {
+  const target = board[r2][c2];
+
+  // BUG 1: allows capturing your own pieces
+  // if (colorOf(target) === colorOf(piece)) return false;
+
+  const dr = r2 - r1;
+  const dc = c2 - c1;
+  const absR = Math.abs(dr);
+  const absC = Math.abs(dc);
+  const p = piece.toLowerCase();
+  const dir = colorOf(piece) === "white" ? -1 : 1;
+
+  if (p === "p") {
+    // BUG 2: pawns can move forward into occupied squares
+    if (dc === 0 && dr === dir) return true;
+
+    // BUG 3: pawns can always move two squares, not only from starting rank
+    if (dc === 0 && dr === 2 * dir && board[r2][c2] === ".") return true;
+
+    if (absC === 1 && dr === dir && target !== ".") return true;
+  }
+
+  if (p === "n") {
+    return (absR === 2 && absC === 1) || (absR === 1 && absC === 2);
+  }
+
+  if (p === "b") {
+    return absR === absC && isClearPath(r1, c1, r2, c2);
+  }
+
+  if (p === "r") {
+    return (r1 === r2 || c1 === c2) && isClearPath(r1, c1, r2, c2);
+  }
+
+  if (p === "q") {
+    // BUG 4: queen can move like a knight too
+    return (
+      ((r1 === r2 || c1 === c2 || absR === absC) && isClearPath(r1, c1, r2, c2)) ||
+      (absR === 2 && absC === 1) ||
+      (absR === 1 && absC === 2)
+    );
+  }
+
+  if (p === "k") {
+    // BUG 5: king can move two squares like castling, but without castling rules
+    return absR <= 1 && absC <= 1 || (absR === 0 && absC === 2);
+  }
+
+  return false;
+}
+
+render();
+</script>
+</body>
+</html>
